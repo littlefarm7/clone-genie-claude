@@ -43,6 +43,25 @@ def has_ffmpeg():
     return bool(find("ffmpeg") and find("ffprobe"))
 
 
+@lru_cache(maxsize=None)
+def filters():
+    """Nomes dos filtros que este ffmpeg tem (ex.: 'subtitles' exige libass)."""
+    import subprocess
+    try:
+        out = subprocess.run([ffmpeg(), "-hide_banner", "-filters"], capture_output=True, text=True,
+                             timeout=30, **no_window()).stdout
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+    return frozenset(line.split()[1] for line in out.splitlines()
+                     if len(line.split()) > 2 and len(line.split()[0]) <= 3)
+
+
+def has_filter(name):
+    if os.environ.get("GENIE_NO_LIBASS") and name in ("subtitles", "ass"):
+        return False  # usado nos testes para simular um ffmpeg sem libass
+    return name in filters()
+
+
 def font(serif=False):
     p = FONTS / ("DejaVuSerif-Bold.ttf" if serif else "DejaVuSans-Bold.ttf")
     return str(p) if p.exists() else None

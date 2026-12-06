@@ -210,7 +210,7 @@ Style: Default,{st.get('font', 'DejaVu Sans')},{fs},{ass_color(st.get('color', '
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hl = ass_color(st.get("highlight", "FFD400"))
-    events, srt = [], []
+    events, srt, cues = [], [], []
     chunks = [words[i:i + n] for i in range(0, len(words), n)]
     for ci, ch in enumerate(chunks):
         toks = [(x["w"].upper() if st.get("upper") else x["w"]) for x in ch]
@@ -226,8 +226,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             else:
                 text = " ".join(("{\\c" + hl + "&}" + t + "{\\r}") if j == wi else t for j, t in enumerate(toks))
             events.append(f"Dialogue: 0,{_t(start)},{_t(end)},Default,,0,0,0,,{text}")
+            cues.append({"start": start, "end": end, "toks": toks, "hi": wi if n > 1 else -1})
     Path(ass_path).write_text(head + "\n".join(events) + "\n", encoding="utf-8")
     Path(srt_path).write_text("\n".join(srt), encoding="utf-8")
+    Path(ass_path).with_suffix(".cues.json").write_text(
+        json.dumps({"size": list(size), "sub": st, "cues": cues}, ensure_ascii=False), encoding="utf-8")
     return ass_path, srt_path
 
 
@@ -264,7 +267,8 @@ def music_track(mood, seconds, out):
 
 
 def mix_audio(narration, music, vol, out):
-    fc = (f"[1:a]volume={vol}[m];[0:a]asplit=2[n1][n2];"
+    fmt = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo"
+    fc = (f"[1:a]{fmt},volume={vol}[m];[0:a]{fmt},asplit=2[n1][n2];"
           f"[m][n1]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck];"
           f"[n2][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", narration, "-i", music, "-filter_complex", fc,
@@ -349,7 +353,85 @@ def _fonts_here(cwd):
     return "fonts"
 
 
+def _rgb(hexrgb):
+    h = hexrgb.lstrip("#").rjust(6, "0")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _caption_image(toks, hi, sub, size, path):
+    """Desenha uma legenda (com a palavra falada destacada) em PNG transparente."""
+    from PIL import Image, ImageDraw, ImageFont
+    w, h = size
+    scale = h / 1080 if w > h else w / 1080
+    fs = max(12, int(sub.get("size", 56) * scale))
+    font = ImageFont.truetype(tools.font(sub.get("font", "").endswith("Serif")) or tools.font(), fs)
+    stroke = max(2, fs // 14)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    space = d.textlength(" ", font=font)
+    lines, cur, cur_w = [], [], 0.0
+    for i, t in enumerate(toks):  # quebra de linha pela largura
+        tw = d.textlength(t, font=font)
+        if cur and cur_w + space + tw > w * 0.86:
+            lines.append(cur)
+            cur, cur_w = [], 0.0
+        cur.append((i, t, tw))
+        cur_w += (space if len(cur) > 1 else 0) + tw
+    if cur:
+        lines.append(cur)
+    lh = int(fs * 1.25)
+    total = lh * len(lines)
+    y = (h - total) // 2 if sub.get("pos") == "center" else h - int(h * 0.08) - total
+    color, hl, outline = _rgb(sub.get("color", "FFFFFF")), _rgb(sub.get("highlight", "FFD400")), \
+        _rgb(sub.get("outline", "000000"))
+    for line in lines:
+        lw = sum(tw for _, _, tw in line) + space * (len(line) - 1)
+        x = (w - lw) / 2
+        if sub.get("box"):
+            d.rectangle([x - fs * .3, y - fs * .1, x + lw + fs * .3, y + lh], fill=(0, 0, 0, 150))
+        for i, t, tw in line:
+            d.text((x, y), t, font=font, fill=hl if i == hi else color, stroke_width=stroke, stroke_fill=outline)
+            x += tw + space
+        y += lh
+    im.save(path)
+
+
+def render_captions(cues_json, cwd):
+    """Cria um vídeo transparente só com as legendas (usado quando o ffmpeg não tem libass)."""
+    data = json.loads(Path(cues_json).read_text(encoding="utf-8"))
+    size, sub, cues = tuple(data["size"]), data["sub"], data["cues"]
+    cap_dir = Path(cwd) / "caps"
+    cap_dir.mkdir(exist_ok=True)
+    from PIL import Image
+    Image.new("RGBA", size, (0, 0, 0, 0)).save(cap_dir / "vazio.png")
+    lines, t = [], 0.0
+    for i, c in enumerate(cues):
+        if c["start"] > t + 0.001:
+            lines += ["file 'caps/vazio.png'", f"duration {c['start'] - t:.3f}"]
+        name = f"caps/c{i:05d}.png"
+        _caption_image(c["toks"], c["hi"], sub, size, Path(cwd) / name)
+        dur = max(0.04, c["end"] - max(c["start"], t))
+        lines += [f"file '{name}'", f"duration {dur:.3f}"]
+        t = max(c["start"], t) + dur
+    lines += ["file 'caps/vazio.png'", "duration 1.000", "file 'caps/vazio.png'"]
+    (Path(cwd) / "caps.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "caps.txt",
+         "-vf", f"fps={FPS},format=rgba", "-c:v", "png", "legenda_overlay.mov"], cwd=cwd)
+    shutil.rmtree(cap_dir, ignore_errors=True)
+    (Path(cwd) / "caps.txt").unlink()
+    return "legenda_overlay.mov"
+
+
 def final_mux(video, audio, ass_name, out, cwd):
+    if not tools.has_filter("subtitles"):
+        overlay = render_captions(Path(cwd) / Path(ass_name).with_suffix(".cues.json"), cwd)
+        run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", Path(video).name, "-i", overlay,
+             "-i", Path(audio).name, "-filter_complex",
+             "[0:v][1:v]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]",
+             "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+             "-c:a", "copy", "-shortest", "-movflags", "+faststart", Path(out).name], cwd=cwd)
+        (Path(cwd) / overlay).unlink(missing_ok=True)
+        return out
     fdir = _fonts_here(cwd)
     run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", Path(video).name, "-i", Path(audio).name,
          "-vf", f"subtitles={ass_name}:fontsdir={fdir}", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset",

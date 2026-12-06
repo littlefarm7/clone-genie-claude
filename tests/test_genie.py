@@ -104,6 +104,17 @@ class TestPipeline(Base):
         self.assertEqual(len(s["channels"]), 2)
         self.assertGreater(s["totals"]["revenue"], 10)
 
+    def test_captions_without_libass(self):
+        os.environ["GENIE_NO_LIBASS"] = "1"
+        try:
+            demo.seed()
+            m = molds.list_molds()[1]
+            v = produce.produce(m["id"], "reserva de emergência", scenes_limit=2)
+        finally:
+            os.environ.pop("GENIE_NO_LIBASS")
+        self.assertEqual(v["status"], "ready")
+        self.assertGreater(media.duration(v["video_path"]), 1)
+
     def test_reference_style(self):
         demo.seed()
         m = molds.list_molds()[1]
