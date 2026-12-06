@@ -1,0 +1,3 @@
+Fontes DejaVu (DejaVuSans-Bold, DejaVuSerif-Bold).
+Licença livre baseada na licença Bitstream Vera e em domínio público.
+Texto completo: https://dejavu-fonts.github.io/License.html

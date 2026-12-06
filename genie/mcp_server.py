@@ -152,15 +152,22 @@ def serve(stdin=sys.stdin, stdout=sys.stdout):
 
 def client_configs():
     """Trechos de configuração prontos para cada cliente MCP."""
-    py = sys.executable or "python3"
-    script = str(ROOT / "genie.py")
-    args = [script, "--mcp"]
+    if getattr(sys, "frozen", False):
+        # app instalado: usa o executável de linha de comando que vem junto
+        exe = Path(sys.executable).with_name("genie-cli" + (".exe" if sys.platform == "win32" else ""))
+        py, script, args = str(exe), None, ["--mcp"]
+    else:
+        py = sys.executable or "python3"
+        script = str(ROOT / "genie.py")
+        args = [script, "--mcp"]
+    cmd_line = f'"{py}" ' + " ".join(f'"{a}"' if a != "--mcp" else a for a in args)
+    toml_args = ", ".join(f'"{a}"' for a in args).replace("\\", "\\\\")
     std = {"mcpServers": {"genie": {"command": py, "args": args}}}
     j = lambda o: json.dumps(o, indent=2, ensure_ascii=False)  # noqa: E731
     return [
-        {"client": "Claude Code", "where": "Terminal", "text": f'claude mcp add genie -- "{py}" "{script}" --mcp'},
+        {"client": "Claude Code", "where": "Terminal", "text": f"claude mcp add genie -- {cmd_line}"},
         {"client": "Codex", "where": "~/.codex/config.toml",
-         "text": f'[mcp_servers.genie]\ncommand = "{py}"\nargs = ["{script}", "--mcp"]'},
+         "text": f'[mcp_servers.genie]\ncommand = "{py.replace(chr(92), chr(92) * 2)}"\nargs = [{toml_args}]'},
         {"client": "Antigravity", "where": "Agent panel → MCP Servers → Manage → View raw config (mcp_config.json)",
          "text": j(std)},
         {"client": "Gemini CLI", "where": "~/.gemini/settings.json", "text": j(std)},

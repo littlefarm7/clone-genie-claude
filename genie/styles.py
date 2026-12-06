@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import db
+from . import db, tools
 
 
 def _sub(size=58, color="FFFFFF", outline="000000", pos="bottom", upper=False, words=4,
@@ -102,8 +102,8 @@ def delete_style(key):
 
 # ------------------------------------------------------------ estilo por referência
 def _probe(path):
-    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams",
-                          "-show_format", str(path)], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([tools.ffprobe(), "-v", "error", "-print_format", "json", "-show_streams",
+                          "-show_format", str(path)], capture_output=True, text=True, timeout=60, **tools.no_window())
     if out.returncode != 0:
         raise ValueError("Arquivo de vídeo inválido.")
     return json.loads(out.stdout)
@@ -119,14 +119,14 @@ def analyze_reference(path, max_seconds=120):
     dur = float(info["format"].get("duration") or vs.get("duration") or 0)
     span = min(dur, max_seconds) or max_seconds
     # cortes de cena
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-t", str(span), "-i", str(path), "-vf",
+    r = subprocess.run([tools.ffmpeg(), "-hide_banner", "-t", str(span), "-i", str(path), "-vf",
                         "scale=320:-2,select='gt(scene,0.32)',metadata=print", "-an", "-f", "null", "-"],
-                       capture_output=True, text=True, timeout=300)
+                       capture_output=True, text=True, timeout=300, encoding="utf-8", errors="replace", **tools.no_window())
     cuts = len(re.findall(r"lavfi.scene_score", r.stderr))
     # brilho e saturação médios
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-t", str(span), "-i", str(path), "-vf",
+    r = subprocess.run([tools.ffmpeg(), "-hide_banner", "-t", str(span), "-i", str(path), "-vf",
                         "scale=160:-2,fps=1,signalstats,metadata=print", "-an", "-f", "null", "-"],
-                       capture_output=True, text=True, timeout=300)
+                       capture_output=True, text=True, timeout=300, encoding="utf-8", errors="replace", **tools.no_window())
     yavg = [float(x) for x in re.findall(r"signalstats.YAVG=([\d.]+)", r.stderr)]
     savg = [float(x) for x in re.findall(r"signalstats.SATAVG=([\d.]+)", r.stderr)]
     has_audio = any(s["codec_type"] == "audio" for s in info["streams"])
@@ -140,8 +140,8 @@ def analyze_reference(path, max_seconds=120):
 
 def _palette(path, span):
     tmp = db.REFS / "_pal.png"
-    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", str(span / 2), "-i",
-                    str(path), "-frames:v", "1", "-vf", "scale=64:-2", str(tmp)], timeout=60)
+    subprocess.run([tools.ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-ss", str(span / 2), "-i",
+                    str(path), "-frames:v", "1", "-vf", "scale=64:-2", str(tmp)], timeout=60, **tools.no_window())
     try:
         from PIL import Image
         im = Image.open(tmp).convert("RGB").quantize(colors=3).convert("RGB")

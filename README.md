@@ -3,7 +3,29 @@
 Aplicativo com interface no navegador que automatiza canais "dark" (sem rosto) do YouTube.
 Foi inspirado nas funções do genieytb.com, mas o código é próprio.
 
-## Como instalar
+## Instalar como aplicativo (recomendado)
+
+1. Abra a página **Actions** do repositório no GitHub e clique na última execução de **Gerar aplicativo**
+   (ou na página **Releases**, quando houver uma versão publicada).
+2. Baixe o arquivo do seu sistema:
+   - **Windows:** `GenieDark-Setup-x.y.z.exe` (instalador) ou `GenieDark-windows-portatil.zip`.
+   - **Mac:** `GenieDark-macos.zip`. Antes de abrir, instale o ffmpeg com `brew install ffmpeg`.
+   - **Linux:** `GenieDark-linux.tar.gz`.
+3. Instale e abra o **Genie Dark** pelo atalho. Ele abre numa janela própria, sem terminal.
+4. Avisos de segurança aparecem porque o app não tem assinatura digital paga:
+   - Windows: clique em **Mais informações → Executar assim mesmo**.
+   - Mac: clique com o botão direito no app → **Abrir** → **Abrir**.
+5. Seus dados (banco, vídeos, músicas) ficam na pasta do usuário:
+   - Windows: `%APPDATA%\GenieDark`
+   - Mac: `~/Library/Application Support/GenieDark`
+   - Linux: `~/.local/share/genie-dark`
+
+O ffmpeg já vem dentro do app no Windows e no Linux.
+Os uploads agendados só saem enquanto o app estiver aberto.
+
+Para publicar uma versão com instaladores na página Releases, crie uma tag `v1.0.0` e envie para o GitHub.
+
+## Rodar pelo código-fonte
 
 1. Instale o **Python 3.10+** e o **ffmpeg** (com libass e librsvg, que vêm na maioria das versões).
 2. Instale as bibliotecas:
@@ -76,6 +98,9 @@ Exemplo para o Claude Code:
 claude mcp add genie -- python /caminho/para/genie.py --mcp
 ```
 
+No app instalado, use o executável `genie-cli` que vem na pasta do programa no lugar de `python genie.py`.
+A aba **Claude e Agentes** já mostra o comando com o caminho certo.
+
 Ferramentas: `hunt_outliers`, `list_molds`, `create_mold`, `update_mold`, `write_script`, `produce_video`,
 `produce_batch`, `get_job`, `list_videos`, `get_video`, `schedule_video`, `list_queue`, `cancel_queue_item`,
 `process_queue_now`, `list_channels`, `dashboard_summary`, `add_income`, `list_styles`,
@@ -90,7 +115,12 @@ python -m unittest discover tests
 ## Estrutura
 
 ```
-genie.py            entrada (web, --mcp, --demo)
+genie.py            entrada de linha de comando (web, --mcp, --demo, --app)
+app.py              entrada do aplicativo com janela
+genie/desktop.py    janela própria (pywebview) ou navegador
+genie/tools.py      acha ffmpeg, ffprobe e fontes
+packaging/          receita do PyInstaller, ícone, instalador do Windows
+.github/workflows/  build automático para Windows, Mac e Linux
 genie/db.py         banco SQLite e configurações
 genie/hunt.py       Caçada (outliers)
 genie/molds.py      Moldes e horários

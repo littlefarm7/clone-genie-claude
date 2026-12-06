@@ -2,16 +2,30 @@
 import json
 import os
 import sqlite3
+import sys
 import threading
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = Path(os.environ.get("GENIE_DATA", ROOT / "data"))
+FROZEN = getattr(sys, "frozen", False)
+
+
+def _user_data():
+    """No app instalado, os dados ficam na pasta do usuário (a pasta do programa pode ser só leitura)."""
+    home = Path.home()
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", home / "AppData" / "Roaming")) / "GenieDark"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "GenieDark"
+    return Path(os.environ.get("XDG_DATA_HOME", home / ".local" / "share")) / "genie-dark"
+
+
+DATA = Path(os.environ.get("GENIE_DATA") or (_user_data() if FROZEN else ROOT / "data"))
 OUT = DATA / "output"
 MUSIC = DATA / "music"
 REFS = DATA / "refs"
-WEB = ROOT / "web"
+WEB = Path(getattr(sys, "_MEIPASS", ROOT)) / "web"
 
 _lock = threading.RLock()
 _conn = None

@@ -10,7 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import (ai, autopilot, dashboard, db, demo, hunt, mcp_server, molds, produce, scheduler, styles,
-               youtube)
+               tools, youtube)
+
+DESKTOP = {"on": False, "window": False}
 
 ROUTES = []
 
@@ -38,7 +40,8 @@ def status(h, body, qs):
     except ImportError:
         tts = False
     return {"settings": db.all_settings(), "demo": db.demo(), "claude": ai.available(),
-            "ffmpeg": bool(sh.which("ffmpeg")), "edge_tts": tts, "scheduler": scheduler.state,
+            "ffmpeg": tools.has_ffmpeg(), "edge_tts": tts, "scheduler": scheduler.state,
+            "desktop": DESKTOP["on"], "native_window": DESKTOP["window"], "data_dir": str(db.DATA),
             "counts": {"molds": len(molds.list_molds()), "channels": len(youtube.list_channels()),
                        "videos": db.q1("SELECT COUNT(*) n FROM videos")["n"],
                        "queue": db.q1("SELECT COUNT(*) n FROM queue WHERE status='pending'")["n"]}}
@@ -78,6 +81,54 @@ def test_claude(h, body, qs):
     finally:
         db.put("demo", old)
     return {"ok": True, "reply": txt[:100]}
+
+
+# ------------------------------------------------------------------ sistema (app de desktop)
+def open_path(target):
+    """Abre um endereço ou uma pasta com o programa padrão do sistema."""
+    import os
+    import subprocess
+    import sys
+    import webbrowser
+    t = str(target)
+    if t.startswith(("http://", "https://")):
+        webbrowser.open(t)
+    elif sys.platform == "win32":
+        os.startfile(t)  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", t])
+    else:
+        subprocess.Popen(["xdg-open", t])
+
+
+@route("POST", "/api/system/open_url")
+def sys_open_url(h, body, qs):
+    url = str(body.get("url") or "")
+    if not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+        raise HTTPError(400, "Endereço não permitido.")
+    open_path(url)
+    return {"ok": True}
+
+
+@route("POST", "/api/system/open_folder")
+def sys_open_folder(h, body, qs):
+    target = db.DATA
+    if body.get("video_id"):
+        v = produce.get_video(int(body["video_id"]))
+        if v and v.get("video_path"):
+            target = Path(v["video_path"]).parent
+    elif body.get("which") == "music":
+        target = db.MUSIC
+    open_path(target)
+    return {"ok": True, "path": str(target)}
+
+
+@route("POST", "/api/system/quit")
+def sys_quit(h, body, qs):
+    import os
+    import threading
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ caçada
@@ -464,9 +515,15 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("DELETE")
 
 
+def make_server(host="127.0.0.1", port=8765):
+    db.conn()
+    scheduler.start()
+    return ThreadingHTTPServer((host, port), Handler)
+
+
 def serve(host="127.0.0.1", port=8765, open_browser=False):
     db.conn()
-    if not shutil.which("ffmpeg"):
+    if not tools.has_ffmpeg():
         print("AVISO: ffmpeg não encontrado. Instale para produzir vídeos.")
     scheduler.start()
     httpd = ThreadingHTTPServer((host, port), Handler)

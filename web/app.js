@@ -39,10 +39,29 @@ const ST = {ready: "pronto", producing: "produzindo", error: "erro", pending: "p
 const stl = x => ST[x] || x;
 const nowPlus = h => { const d = new Date(Date.now() + h * 36e5); return d.toISOString().slice(0, 10) + " " + d.toTimeString().slice(0, 5); };
 
+async function openExternal(url) {
+  if (S.status && S.status.native_window) await api("POST", "/api/system/open_url", {url});
+  else window.open(url, "_blank");
+}
+async function connectYouTube() {
+  const r = await api("GET", "/api/oauth/start");
+  if (S.status && S.status.native_window) {
+    await openExternal(r.redirect);
+    toast("Conclua a conexão no navegador. O canal aparece aqui sozinho.", "ok");
+    const before = S.channels.length;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(res => setTimeout(res, 3000));
+      const ch = await api("GET", "/api/channels").catch(() => S.channels);
+      if (ch.length > before) { S.channels = ch; toast("Canal conectado!", "ok"); render(); return; }
+    }
+  } else location.href = r.redirect;
+}
+const openFolder = body => api("POST", "/api/system/open_folder", body).catch(e => toast(e.message, "err"));
 async function refreshStatus() {
   S.status = await api("GET", "/api/status");
   const st = S.status;
   $("#demoToggle").checked = st.demo;
+  $("#quitApp").hidden = !(st.desktop && !st.native_window);
   const p = (ok, txt) => `<span class="pill ${ok ? "on" : "off"}">${txt}</span>`;
   $("#pills").innerHTML = (st.demo ? `<span class="pill" style="color:var(--acc)">DEMONSTRAÇÃO</span>` : "") +
     p(st.claude, st.claude ? "Claude ativo" : "Claude offline") + p(st.ffmpeg, "ffmpeg") + p(st.edge_tts, "edge-tts") +
@@ -176,6 +195,7 @@ function videoCard(v) {
     <div class="btns">${v.status === "ready" && !(q && ["done", "uploading"].includes(q.status)) ? `<button class="small" data-sched="${v.id}">${q ? "Remarcar" : "Agendar"}</button>` : ""}
       <button class="ghost small" data-meta="${v.id}">Detalhes</button>
       ${v.video_url ? `<a class="small" download href="${enc(v.video_url)}">baixar vídeo</a> <a class="small" download href="${enc(v.thumb_url)}">thumbnail</a> <a class="small" download href="${enc(v.srt_url)}">legenda</a>` : ""}
+      ${v.video_url && S.status.desktop ? `<button class="ghost small" data-folder="${v.id}">Abrir pasta</button>` : ""}
       <button class="danger small" data-vdel="${v.id}">Excluir</button></div></div>`;
 }
 function scheduleModal(vid, after) {
@@ -194,6 +214,7 @@ function scheduleModal(vid, after) {
 }
 function bindVideoCards(el, after) {
   $$("[data-sched]", el).forEach(b => b.onclick = () => scheduleModal(+b.dataset.sched, after));
+  $$("[data-folder]", el).forEach(b => b.onclick = () => openFolder({video_id: +b.dataset.folder}));
   $$("[data-vdel]", el).forEach(b => b.onclick = () => confirm("Excluir vídeo e arquivos?") && act(b, async () => { await api("DELETE", "/api/videos/" + b.dataset.vdel); after(); }));
   $$("[data-meta]", el).forEach(b => b.onclick = async () => {
     const v = await api("GET", "/api/videos/" + b.dataset.meta);
@@ -264,7 +285,7 @@ TABS.fila = async el => {
     <td>${i.yt_video_id ? (i.yt_video_id.startsWith("demo_") ? `<span class="muted small">${esc(i.yt_video_id)}</span>` : `<a target="_blank" href="https://youtu.be/${esc(i.yt_video_id)}">abrir</a>`) : "-"}</td>
     <td class="right">${["pending", "error"].includes(i.status) ? `<div class="btns"><button class="ghost small" data-qedit="${i.id}" data-at="${esc(i.publish_at)}">Remarcar</button><button class="danger small" data-qdel="${i.id}">Cancelar</button></div>` : ""}</td></tr>`).join("")}</table>`
     : `<div class="empty">Fila vazia. Agende vídeos prontos na aba Produzir.</div>`}</div>`;
-  $("#oauth").onclick = e => act(e.target, async () => { const r = await api("GET", "/api/oauth/start"); location.href = r.redirect; });
+  $("#oauth").onclick = e => act(e.target, connectYouTube);
   $("#cdemo").onclick = e => act(e.target, async () => { const t = prompt("Nome do canal demo:", "Canal demo"); if (!t) return; await api("POST", "/api/channels/demo", {title: t}); await loadCommon(); render(); });
   $("#qrun").onclick = e => act(e.target, async () => { const r = await api("POST", "/api/queue/run"); toast(`Enviados: ${r.uploaded} · falhas: ${r.failed}`, "ok"); render(); });
   $$("[data-cdel]").forEach(b => b.onclick = () => confirm("Remover canal?") && act(b, async () => { await api("DELETE", "/api/channels/" + b.dataset.cdel); await loadCommon(); render(); }));
@@ -374,7 +395,11 @@ TABS.config = async el => {
    <label class="f">Verificar fila a cada (min)<input name="queue_interval_min" type="number" value="${esc(s.queue_interval_min)}"></label>
    <label class="f">Subir quantas horas antes do horário<input name="upload_lead_hours" type="number" step="0.5" value="${esc(s.upload_lead_hours)}"></label></div>
    <div class="hint">No Google Cloud, crie um OAuth Client do tipo <b>Aplicativo da Web</b> com o redirecionamento <code>http://localhost:${esc(s.port)}/oauth/callback</code> e ative YouTube Data API v3 e YouTube Analytics API.</div>
-   <div class="btns"><button id="csave">Salvar</button><button class="ghost" id="ctest">Testar Claude</button></div></div>`;
+   <div class="btns"><button id="csave">Salvar</button><button class="ghost" id="ctest">Testar Claude</button></div></div>
+  <h2>Pastas</h2><div class="card"><div class="kv"><span>Dados, vídeos e banco</span><b>${esc(S.status.data_dir)}</b></div>
+   ${S.status.desktop ? `<div class="btns" style="margin-top:10px"><button class="ghost" id="fdata">Abrir pasta de dados</button><button class="ghost" id="fmusic">Abrir pasta de músicas</button></div>` : ""}
+   ${S.status.ffmpeg ? "" : `<div class="hint">ffmpeg não encontrado. No Mac, instale com <code>brew install ffmpeg</code> e abra o app de novo.</div>`}</div>`;
+  if ($("#fdata")) { $("#fdata").onclick = () => openFolder({}); $("#fmusic").onclick = () => openFolder({which: "music"}); }
   $("#csave").onclick = e => act(e.target, async () => { await api("POST", "/api/settings", formData($("#cf"))); await refreshStatus(); toast("Salvo.", "ok"); });
   $("#ctest").onclick = e => act(e.target, async () => { const r = await api("POST", "/api/test/claude"); toast("Claude respondeu: " + r.reply, "ok"); });
 };
@@ -395,7 +420,7 @@ const WIZ = [
   {t: "Conectar o YouTube (OAuth)", b: () => `<p>Para subir vídeos, crie um OAuth Client (Aplicativo da Web) com o redirecionamento <code>http://localhost:${esc(S.status.settings.port)}/oauth/callback</code>.</p>
     <div class="grid g2"><label class="f">Client ID<input id="wci"></label><label class="f">Client Secret<input id="wcs" type="password"></label></div>
     <div class="btns" style="margin-top:10px"><button class="ghost" id="woauth">Salvar e conectar canal</button></div><p class="muted small">Você pode conectar depois na aba Fila.</p>`,
-   on: () => $("#woauth").onclick = e => act(e.target, async () => { await api("POST", "/api/settings", {google_client_id: $("#wci").value, google_client_secret: $("#wcs").value}); const r = await api("GET", "/api/oauth/start"); window.open(r.redirect, "_blank"); }),
+   on: () => $("#woauth").onclick = e => act(e.target, async () => { await api("POST", "/api/settings", {google_client_id: $("#wci").value, google_client_secret: $("#wcs").value}); await connectYouTube(); }),
    save: async () => { if ($("#wci").value) await api("POST", "/api/settings", {google_client_id: $("#wci").value, google_client_secret: $("#wcs").value}); }},
   {t: "Primeiro molde", b: () => `<p>O molde é o perfil do canal.</p><div class="grid g2" id="wm">
     <label class="f">Nome<input name="name" value="Meu canal"></label><label class="f">Nicho<input name="niche" placeholder="ex.: curiosidades do espaço"></label>
@@ -419,6 +444,11 @@ function wizGo(i) {
   if ($("#wnext")) $("#wnext").onclick = e => act(e.target, async () => { w.save && await w.save(); if (i === WIZ.length - 1) { closeModal(); await refreshStatus(); location.hash = "#cacada"; render(); } else wizGo(i + 1); });
 }
 $("#openWizard").onclick = () => wizGo(0);
+$("#quitApp").onclick = async () => {
+  if (!confirm("Fechar o Genie Dark? Os uploads agendados só saem com o app aberto.")) return;
+  await api("POST", "/api/system/quit").catch(() => {});
+  document.body.innerHTML = '<div class="empty" style="margin:60px">Genie Dark fechado. Pode fechar esta aba.</div>';
+};
 
 // =============================================================== ROTEAMENTO
 async function render() {

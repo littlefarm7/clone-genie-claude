@@ -8,7 +8,7 @@ import subprocess
 import textwrap
 from pathlib import Path
 
-from . import db
+from . import db, tools
 
 FPS = 25
 
@@ -18,15 +18,16 @@ class MediaError(Exception):
 
 
 def run(cmd, cwd=None, timeout=1800):
-    r = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                       encoding="utf-8", errors="replace", **tools.no_window())
     if r.returncode != 0:
         raise MediaError(f"ffmpeg falhou: {' '.join(map(str, cmd[:6]))}...\n{r.stderr[-1500:]}")
     return r
 
 
 def duration(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json",
-                        str(path)], capture_output=True, text=True)
+    r = subprocess.run([tools.ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "json",
+                        str(path)], capture_output=True, text=True, **tools.no_window())
     try:
         return float(json.loads(r.stdout)["format"]["duration"])
     except (KeyError, ValueError):
@@ -34,14 +35,7 @@ def duration(path):
 
 
 def font_path(serif=False):
-    name = "DejaVu Serif:bold" if serif else "DejaVu Sans:bold"
-    try:
-        p = subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True).stdout
-        if p and Path(p).exists():
-            return p
-    except FileNotFoundError:
-        pass
-    return None
+    return tools.font(serif)
 
 
 def size_for(mold):
@@ -75,7 +69,7 @@ def tts(text, voice, out_mp3, rate="+0%"):
     except Exception:  # noqa: BLE001 - sem rede ou sem edge-tts: usa trilha muda
         pass
     secs = max(2.0, len(text.split()) / 2.6)
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-f", "lavfi", "-i",
          f"anullsrc=r=44100:cl=mono", "-t", f"{secs:.2f}", "-c:a", "libmp3lame", out_mp3])
     return out_mp3, [], "silencio"
 
@@ -100,7 +94,21 @@ def svg_to_png(svg_text, png_path, size):
     svg_path.write_text(svg_text, encoding="utf-8")
     w, h = size
     try:
-        run(["ffmpeg", "-y", "-loglevel", "error", "-i", svg_path, "-vf",
+        import io
+
+        import resvg_py
+        from PIL import Image
+        data = resvg_py.svg_to_bytes(svg_string=svg_text, font_dirs=[str(tools.FONTS)])
+        im = Image.open(io.BytesIO(bytes(data))).convert("RGB")
+        r = max(w / im.width, h / im.height)
+        im = im.resize((max(w, round(im.width * r)), max(h, round(im.height * r))))
+        left, top = (im.width - w) // 2, (im.height - h) // 2
+        im.crop((left, top, left + w, top + h)).save(png_path)
+        return png_path
+    except Exception:  # noqa: BLE001 - tenta os outros renderizadores
+        pass
+    try:
+        run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", svg_path, "-vf",
              f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", "-frames:v", "1", png_path])
         return png_path
     except MediaError:
@@ -157,7 +165,7 @@ def render_clip(png, out, seconds, style, size, index):
     elif tr == "flash" and index > 0:
         vf.append("fade=t=in:st=0:d=0.25:color=white")
     vf.append("format=yuv420p")
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", png, "-vf", ",".join(vf), "-frames:v", frames,
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", png, "-vf", ",".join(vf), "-frames:v", frames,
          "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", out])
     return out
 
@@ -238,7 +246,7 @@ def music_track(mood, seconds, out):
     pick = [p for p in files if mood in p.stem.lower()] or files
     if pick:
         src = random.choice(pick)
-        run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", src, "-t", f"{seconds:.2f}",
+        run([tools.ffmpeg(), "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", src, "-t", f"{seconds:.2f}",
              "-af", f"afade=t=in:d=2,afade=t=out:st={max(0, seconds - 3):.2f}:d=3", "-ar", "44100", "-ac", "2",
              out])
         return out, src.name
@@ -248,7 +256,7 @@ def music_track(mood, seconds, out):
     expr = "+".join(parts)
     if mood == "upbeat":
         expr = f"({expr})*(0.55+0.45*gt(sin(2*PI*2*t),0))"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-f", "lavfi", "-i",
          f"aevalsrc='{expr}':s=44100:d={seconds:.2f}", "-af",
          f"lowpass=f=1800,aecho=0.8:0.7:120|240:0.3|0.2,afade=t=in:d=3,"
          f"afade=t=out:st={max(0, seconds - 3):.2f}:d=3", "-ac", "2", out])
@@ -259,7 +267,7 @@ def mix_audio(narration, music, vol, out):
     fc = (f"[1:a]volume={vol}[m];[0:a]asplit=2[n1][n2];"
           f"[m][n1]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck];"
           f"[n2][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", narration, "-i", music, "-filter_complex", fc,
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", narration, "-i", music, "-filter_complex", fc,
          "-map", "[a]", "-ar", "44100", "-ac", "2", "-c:a", "aac", "-b:a", "192k", out])
     return out
 
@@ -312,28 +320,39 @@ def thumbnail(base_png, text, kind, out, palette=None):
 
 
 def ensure_ffmpeg():
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+    if not tools.has_ffmpeg():
         raise MediaError("ffmpeg não encontrado. Instale o ffmpeg e tente de novo.")
 
 
 def concat(files, out, cwd):
     lst = Path(cwd) / (Path(out).stem + "_list.txt")
     lst.write_text("".join(f"file '{Path(f).name}'\n" for f in files))
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst.name, "-c", "copy",
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst.name, "-c", "copy",
          Path(out).name], cwd=cwd)
     return out
 
 
 def fit_audio(src, seconds, out):
     """Ajusta uma faixa para durar exatamente `seconds` (completa com silêncio)."""
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-af", f"apad,atrim=0:{seconds:.3f}",
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-af", f"apad,atrim=0:{seconds:.3f}",
          "-ar", "44100", "-ac", "1", out])
     return out
 
 
+def _fonts_here(cwd):
+    """Copia as fontes para dentro da pasta do vídeo (o filtro de legenda não aceita bem caminhos com 'C:')."""
+    dst = Path(cwd) / "fonts"
+    dst.mkdir(exist_ok=True)
+    for f in tools.FONTS.glob("*.ttf"):
+        if not (dst / f.name).exists():
+            shutil.copy(f, dst / f.name)
+    return "fonts"
+
+
 def final_mux(video, audio, ass_name, out, cwd):
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", Path(video).name, "-i", Path(audio).name,
-         "-vf", f"subtitles={ass_name}", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset",
+    fdir = _fonts_here(cwd)
+    run([tools.ffmpeg(), "-y", "-loglevel", "error", "-i", Path(video).name, "-i", Path(audio).name,
+         "-vf", f"subtitles={ass_name}:fontsdir={fdir}", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset",
          "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest",
          "-movflags", "+faststart", Path(out).name], cwd=cwd)
     return out

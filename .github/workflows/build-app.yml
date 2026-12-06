@@ -1,0 +1,106 @@
+name: Gerar aplicativo
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+          - os: ubuntu-22.04
+            name: linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          if [ "${{ matrix.name }}" != "linux" ]; then pip install pywebview; fi
+
+      - name: ffmpeg para os testes (Linux e Mac)
+        run: |
+          if [ "${{ matrix.name }}" = "linux" ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          if [ "${{ matrix.name }}" = "macos" ]; then brew install ffmpeg; fi
+
+      - name: Testes
+        if: matrix.name != 'windows'
+        run: python -m unittest discover tests -v
+
+      - name: Ícone e ffmpeg embutido
+        run: |
+          python packaging/make_icon.py
+          python packaging/fetch_ffmpeg.py
+
+      - name: Empacotar com PyInstaller
+        run: pyinstaller packaging/genie.spec --noconfirm --distpath dist --workpath build
+
+      - name: Teste rápido do executável (servidor MCP)
+        run: |
+          if [ "${{ matrix.name }}" = "macos" ]; then CLI="dist/Genie Dark.app/Contents/MacOS/genie-cli"; else CLI="dist/GenieDark/genie-cli"; fi
+          export GENIE_DATA="$RUNNER_TEMP/genie-data"
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | "$CLI" --mcp > mcp.out
+          python -c "import json;l=open('mcp.out').read().splitlines();n=len(json.loads(l[1])['result']['tools']);print('ferramentas:',n);assert n==20"
+
+      - name: Instalador do Windows
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $ver = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "1.0.0" }
+          & $iscc "/DAppVersion=$ver" packaging\installer.iss
+          Compress-Archive -Path dist\GenieDark -DestinationPath dist\GenieDark-windows-portatil.zip
+
+      - name: Pacote do Mac
+        if: matrix.name == 'macos'
+        run: ditto -c -k --keepParent "dist/Genie Dark.app" dist/GenieDark-macos.zip
+
+      - name: Pacote do Linux
+        if: matrix.name == 'linux'
+        run: tar -czf dist/GenieDark-linux.tar.gz -C dist GenieDark
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GenieDark-${{ matrix.name }}
+          path: |
+            dist/GenieDark-Setup-*.exe
+            dist/GenieDark-windows-portatil.zip
+            dist/GenieDark-macos.zip
+            dist/GenieDark-linux.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
