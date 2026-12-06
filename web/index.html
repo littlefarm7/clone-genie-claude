@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genie Dark — automação de canais dark</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="lamp">✦</span> Genie <b>Dark</b></div>
+  <div class="pills" id="pills"></div>
+  <label class="demo-toggle" title="Modo demonstração: funciona sem chaves">
+    <input type="checkbox" id="demoToggle"> <span>Modo demonstração</span>
+  </label>
+</header>
+<div class="layout">
+  <nav class="side" id="nav">
+    <a href="#cacada" data-tab="cacada"><i>🎯</i>Caçada</a>
+    <a href="#moldes" data-tab="moldes"><i>🧩</i>Moldes</a>
+    <a href="#produzir" data-tab="produzir"><i>🎬</i>Produzir</a>
+    <a href="#fila" data-tab="fila"><i>⏱️</i>Fila</a>
+    <a href="#painel" data-tab="painel"><i>📊</i>Painel</a>
+    <a href="#estilos" data-tab="estilos"><i>🎨</i>Estilos</a>
+    <a href="#agentes" data-tab="agentes"><i>🤖</i>Claude e Agentes</a>
+    <a href="#config" data-tab="config"><i>⚙️</i>Configurações</a>
+    <button class="ghost small" id="openWizard">Assistente de primeiros passos</button>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="toasts"></div>
+<script src="/app.js"></script>
+</body>
+</html>

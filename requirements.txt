@@ -1,0 +1,4 @@
+anthropic>=1.0
+edge-tts>=7.0
+pillow>=10.0
+cairosvg>=2.7  # opcional: só se o ffmpeg não tiver librsvg
