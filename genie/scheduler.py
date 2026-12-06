@@ -117,9 +117,16 @@ def _loop():
         _wake.clear()
 
 
+def recover_stale():
+    """Itens presos em 'enviando' (app fechado no meio do upload) viram erro para revisão manual."""
+    db.ex("UPDATE queue SET status='error', attempts=99, error=? WHERE status='uploading' AND updated_at < ?",
+          ("Upload interrompido. Confira no YouTube Studio e remarque se precisar.", time.time() - 3600))
+
+
 def start():
     global _thread
     if _thread is None:
+        recover_stale()
         _thread = threading.Thread(target=_loop, daemon=True, name="genie-fila")
         _thread.start()
 

@@ -173,7 +173,7 @@ function videoCard(v) {
     ${v.video_url ? `<video controls preload="none" poster="${enc(v.thumb_url) || ""}" src="${enc(v.video_url)}"></video>` : `<div class="empty">${v.status === "producing" ? "Produzindo..." : "Sem vídeo"}</div>`}
     <div class="row" style="align-items:center"><b style="flex:3">${esc(v.title || v.topic)}</b><span class="st ${v.status} shrink">${stl(v.status)}</span></div>
     <div class="small muted">${v.duration ? Math.round(v.duration) + "s · " : ""}estilo ${esc(v.style)} · ${q ? `na fila: ${esc(q.publish_at)} (${stl(q.status)})` : `sugerido: ${esc(v.suggested_at || "-")}`}</div>
-    <div class="btns">${v.status === "ready" ? `<button class="small" data-sched="${v.id}">Agendar</button>` : ""}
+    <div class="btns">${v.status === "ready" && !(q && ["done", "uploading"].includes(q.status)) ? `<button class="small" data-sched="${v.id}">${q ? "Remarcar" : "Agendar"}</button>` : ""}
       <button class="ghost small" data-meta="${v.id}">Detalhes</button>
       ${v.video_url ? `<a class="small" download href="${enc(v.video_url)}">baixar vídeo</a> <a class="small" download href="${enc(v.thumb_url)}">thumbnail</a> <a class="small" download href="${enc(v.srt_url)}">legenda</a>` : ""}
       <button class="danger small" data-vdel="${v.id}">Excluir</button></div></div>`;

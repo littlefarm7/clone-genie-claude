@@ -123,6 +123,27 @@ class TestPipeline(Base):
         self.assertEqual(len(scheduler.list_queue()), 1)
 
 
+class TestRobustness(Base):
+    def test_claude_failure_falls_back(self):
+        from genie import ai
+        db.put("demo", "0")
+        db.put("anthropic_key", "x")
+        orig = ai.ask_json
+        ai.ask_json = lambda *a, **k: {"title": "T", "scenes": []}
+        try:
+            out = ai.write_script("tema", {"niche": "n", "duration_min": 1})
+        finally:
+            ai.ask_json = orig
+        self.assertTrue(out["source"].startswith("offline"))
+        self.assertTrue(out["scenes"])
+
+    def test_stale_upload_recovered(self):
+        qid = db.insert("queue", {"video_id": 1, "channel_id": 1, "publish_at": "2030-01-01 10:00",
+                                  "status": "uploading", "updated_at": 0})
+        scheduler.recover_stale()
+        self.assertEqual(db.q1("SELECT status FROM queue WHERE id=?", (qid,))["status"], "error")
+
+
 class TestMCP(Base):
     def call(self, *msgs):
         out = io.StringIO()

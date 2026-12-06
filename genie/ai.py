@@ -87,9 +87,22 @@ Formato JSON:
   "scenes": [{{"narration": "texto falado", "visual": "descrição visual curta da cena"}}],
   "description": "descrição SEO com 3 parágrafos e chamadas",
   "tags": ["15 tags"]}}"""
-        data = ask_json(prompt)
-        data["source"] = "claude"
-        return data
+        try:
+            data = ask_json(prompt)
+            scenes = [sc for sc in data.get("scenes") or [] if isinstance(sc, dict) and sc.get("narration")]
+            if not scenes or not data.get("title"):
+                raise AIError("roteiro incompleto")
+            data["scenes"] = [{"narration": sc["narration"], "visual": sc.get("visual") or sc["narration"]}
+                              for sc in scenes]
+            data.setdefault("thumbnail_text", topic)
+            data.setdefault("description", "")
+            data["tags"] = [str(t) for t in data.get("tags") or []]
+            data["source"] = "claude"
+            return data
+        except (AIError, ValueError, KeyError, TypeError) as e:
+            data = offline_script(topic, mold, n)
+            data["source"] = f"offline (Claude falhou: {e})"
+            return data
     return offline_script(topic, mold, n)
 
 
