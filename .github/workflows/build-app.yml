@@ -77,9 +77,15 @@ jobs:
         if: matrix.name == 'macos'
         run: ditto -c -k --keepParent "dist/Genie Dark.app" dist/GenieDark-macos.zip
 
-      - name: Pacote do Linux
+      - name: Pacote do Linux (tar.gz e AppImage)
         if: matrix.name == 'linux'
-        run: tar -czf dist/GenieDark-linux.tar.gz -C dist GenieDark
+        run: |
+          tar -czf dist/GenieDark-linux.tar.gz -C dist GenieDark
+          bash packaging/appimage.sh dist/GenieDark dist/GenieDark-x86_64.AppImage
+          chmod +x dist/GenieDark-x86_64.AppImage
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | GENIE_DATA="$RUNNER_TEMP/genie-ai" ./dist/GenieDark-x86_64.AppImage --appimage-extract-and-run --mcp > ai.out
+          python -c "import json;l=open('ai.out').read().splitlines();n=len(json.loads(l[1])['result']['tools']);print('AppImage, ferramentas:',n);assert n==20"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -89,6 +95,7 @@ jobs:
             dist/GenieDark-windows-portatil.zip
             dist/GenieDark-macos.zip
             dist/GenieDark-linux.tar.gz
+            dist/GenieDark-x86_64.AppImage
           if-no-files-found: error
 
   release:

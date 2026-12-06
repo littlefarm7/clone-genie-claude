@@ -10,7 +10,9 @@ Foi inspirado nas funções do genieytb.com, mas o código é próprio.
 2. Baixe o arquivo do seu sistema:
    - **Windows:** `GenieDark-Setup-x.y.z.exe` (instalador) ou `GenieDark-windows-portatil.zip`.
    - **Mac:** `GenieDark-macos.zip`. Antes de abrir, instale o ffmpeg com `brew install ffmpeg`.
-   - **Linux:** `GenieDark-linux.tar.gz`.
+   - **Linux:** `GenieDark-x86_64.AppImage` (recomendado) ou `GenieDark-linux.tar.gz`.
+     No AppImage: clique com o botão direito → Propriedades → Permissões → marque "Permitir executar como programa",
+     ou rode `chmod +x GenieDark-x86_64.AppImage`. Depois é só dar dois cliques.
 3. Instale e abra o **Genie Dark** pelo atalho. Ele abre numa janela própria, sem terminal.
 4. Avisos de segurança aparecem porque o app não tem assinatura digital paga:
    - Windows: clique em **Mais informações → Executar assim mesmo**.

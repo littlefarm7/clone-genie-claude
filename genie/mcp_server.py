@@ -152,7 +152,11 @@ def serve(stdin=sys.stdin, stdout=sys.stdout):
 
 def client_configs():
     """Trechos de configuração prontos para cada cliente MCP."""
-    if getattr(sys, "frozen", False):
+    import os
+    if os.environ.get("APPIMAGE"):
+        # AppImage: a pasta interna muda a cada abertura; o arquivo .AppImage é fixo
+        py, script, args = os.environ["APPIMAGE"], None, ["--mcp"]
+    elif getattr(sys, "frozen", False):
         # app instalado: usa o executável de linha de comando que vem junto
         exe = Path(sys.executable).with_name("genie-cli" + (".exe" if sys.platform == "win32" else ""))
         py, script, args = str(exe), None, ["--mcp"]
