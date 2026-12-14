@@ -3,29 +3,55 @@
 Aplicativo com interface no navegador que automatiza canais "dark" (sem rosto) do YouTube.
 Foi inspirado nas funções do genieytb.com, mas o código é próprio.
 
-## Instalar como aplicativo (recomendado)
+## Baixar
 
-1. Abra a página **Actions** do repositório no GitHub e clique na última execução de **Gerar aplicativo**
-   (ou na página **Releases**, quando houver uma versão publicada).
-2. Baixe o arquivo do seu sistema:
-   - **Windows:** `GenieDark-Setup-x.y.z.exe` (instalador) ou `GenieDark-windows-portatil.zip`.
-   - **Mac:** `GenieDark-macos.zip`. Antes de abrir, instale o ffmpeg com `brew install ffmpeg`.
-   - **Linux:** `GenieDark-x86_64.AppImage` (recomendado) ou `GenieDark-linux.tar.gz`.
-     No AppImage: clique com o botão direito → Propriedades → Permissões → marque "Permitir executar como programa",
-     ou rode `chmod +x GenieDark-x86_64.AppImage`. Depois é só dar dois cliques.
-3. Instale e abra o **Genie Dark** pelo atalho. Ele abre numa janela própria, sem terminal.
-4. Avisos de segurança aparecem porque o app não tem assinatura digital paga:
-   - Windows: clique em **Mais informações → Executar assim mesmo**.
-   - Mac: clique com o botão direito no app → **Abrir** → **Abrir**.
-5. Seus dados (banco, vídeos, músicas) ficam na pasta do usuário:
-   - Windows: `%APPDATA%\GenieDark`
-   - Mac: `~/Library/Application Support/GenieDark`
-   - Linux: `~/.local/share/genie-dark`
+[![Gerar aplicativo](https://github.com/littlefarm7/clone-genie-claude/actions/workflows/build-app.yml/badge.svg)](https://github.com/littlefarm7/clone-genie-claude/actions/workflows/build-app.yml)
+[![Última versão](https://img.shields.io/github/v/release/littlefarm7/clone-genie-claude?label=vers%C3%A3o)](https://github.com/littlefarm7/clone-genie-claude/releases/latest)
 
-O ffmpeg já vem dentro do app no Windows e no Linux.
-Os uploads agendados só saem enquanto o app estiver aberto.
+| Sistema | Arquivo |
+|---|---|
+| Windows (instalador) | [GenieDark-Setup-windows.exe](https://github.com/littlefarm7/clone-genie-claude/releases/latest/download/GenieDark-Setup-windows.exe) |
+| Windows (portátil) | [GenieDark-windows-portatil.zip](https://github.com/littlefarm7/clone-genie-claude/releases/latest/download/GenieDark-windows-portatil.zip) |
+| Linux (AppImage) | [GenieDark-x86_64.AppImage](https://github.com/littlefarm7/clone-genie-claude/releases/latest/download/GenieDark-x86_64.AppImage) |
+| Linux (tar.gz) | [GenieDark-linux.tar.gz](https://github.com/littlefarm7/clone-genie-claude/releases/latest/download/GenieDark-linux.tar.gz) |
+| Mac | [GenieDark-macos.zip](https://github.com/littlefarm7/clone-genie-claude/releases/latest/download/GenieDark-macos.zip) |
 
-Para publicar uma versão com instaladores na página Releases, crie uma tag `v1.0.0` e envie para o GitHub.
+Todas as versões ficam na página [Releases](https://github.com/littlefarm7/clone-genie-claude/releases).
+
+## Instalar
+
+1. **Windows:** rode `GenieDark-Setup-windows.exe`. O app abre numa janela própria.
+   No aviso de segurança, clique em **Mais informações → Executar assim mesmo**.
+2. **Linux (AppImage):** dê permissão e abra:
+   ```bash
+   chmod +x GenieDark-x86_64.AppImage
+   ```
+   ```bash
+   ./GenieDark-x86_64.AppImage
+   ```
+   O app abre no navegador. Se pedir FUSE, use `./GenieDark-x86_64.AppImage --appimage-extract-and-run`.
+3. **Mac:** instale o ffmpeg com `brew install ffmpeg`. Depois descompacte o zip e, no app,
+   clique com o botão direito → **Abrir** → **Abrir**.
+
+O ffmpeg já vem dentro do app no Windows e no Linux. Os avisos de segurança aparecem porque o app não tem
+assinatura digital paga. Os uploads agendados só saem enquanto o app estiver aberto.
+
+Seus dados (banco, vídeos, músicas) ficam na pasta do usuário:
+
+- Windows: `%APPDATA%\GenieDark`
+- Mac: `~/Library/Application Support/GenieDark`
+- Linux: `~/.local/share/genie-dark`
+
+## Publicar uma nova versão
+
+1. Crie e envie uma tag com o número da versão:
+   ```bash
+   git tag v1.0.1
+   ```
+   ```bash
+   git push origin v1.0.1
+   ```
+2. O workflow **Gerar aplicativo** monta os 5 arquivos e cria a Release sozinho (uns 15 minutos).
 
 ## Rodar pelo código-fonte
 

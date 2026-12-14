@@ -110,4 +110,17 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*
+          name: Genie Dark ${{ github.ref_name }}
           generate_release_notes: true
+          body: |
+            ## Baixar
+
+            | Sistema | Arquivo |
+            |---|---|
+            | Windows (instalador) | `GenieDark-Setup-windows.exe` |
+            | Windows (portátil) | `GenieDark-windows-portatil.zip` |
+            | Linux (AppImage) | `GenieDark-x86_64.AppImage` |
+            | Linux (tar.gz) | `GenieDark-linux.tar.gz` |
+            | Mac | `GenieDark-macos.zip` (antes, rode `brew install ffmpeg`) |
+
+            Como instalar: veja o README.
